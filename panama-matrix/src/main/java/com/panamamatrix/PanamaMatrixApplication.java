@@ -18,7 +18,7 @@ import com.panamamatrix.exception.InvalidPricingInputException;
  *
  * The CLI accepts the following format:
  * java com.panamamatrix.PanamaMatrixApplication \
- *   --stock-price <S> --strike <K> --rate <r> --volatility <σ> \
+ *   --stock-price <S> --strike <K> --rate <r> --volatility <sigma> \
  *   --time <T> --simulations <N> --option-type <CALL|PUT> \
  *   [--seed <seed>] [--help]
  *
@@ -35,7 +35,7 @@ Options:
   --stock-price <S>           Initial stock price (positive)
   --strike <K>                Strike price (positive)
   --rate <r>                  Risk-free interest rate (can be negative)
-  --volatility <σ>            Volatility (non-negative)
+  --volatility <sigma>        Volatility (non-negative)
   --time <T>                  Time to maturity in years (positive)
   --simulations <N>           Number of Monte Carlo simulations (positive)
   --option-type <CALL|PUT>    Option type (CALL for Call option, PUT for Put option)
@@ -175,7 +175,7 @@ Example:
         System.out.println("Stock Price (S):      $" + String.format("%,.2f", input.getStockPrice()));
         System.out.println("Strike Price (K):     $" + String.format("%,.2f", input.getStrikePrice()));
         System.out.println("Risk-Free Rate (r):   " + String.format("%.2f%%", input.getRiskFreeRate() * 100));
-        System.out.println("Volatility (σ):       " + String.format("%.2f%%", input.getVolatility() * 100));
+        System.out.println("Volatility (sigma):       " + String.format("%.2f%%", input.getVolatility() * 100));
         System.out.println("Time to Maturity (T): " + String.format("%.3f years", input.getTimeToMaturity()));
         System.out.println("Simulations (N):      " + String.format("%,d", input.getNumberOfSimulations()));
         System.out.println("Option Type:          " + input.getOptionType());
