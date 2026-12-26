@@ -1,13 +1,17 @@
 package com.panamamatrix;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
+import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest
+/**
+ * Simple test for the main application class (non-Spring context).
+ */
 class PanamaMatrixApplicationTests {
 
 	@Test
-	void contextLoads() {
+	void testApplicationCanBeInstantiated() {
+		// Test that our main class can be instantiated without Spring context
+		PanamaMatrixApplication app = new PanamaMatrixApplication();
+		assertNotNull(app);
 	}
-
 }

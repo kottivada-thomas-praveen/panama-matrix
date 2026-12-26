@@ -1,0 +1,138 @@
+package com.panamamatrix.model;
+
+/**
+ * Represents the result of a Black-Scholes Greeks calculation.
+ *
+ * This class follows the same immutable, record-like pattern as {@link PricingResult}:
+ *
+ * 1. IMMUTABILITY: All fields are final and set only in the constructor.
+ *    Once created, an OptionGreeks cannot be modified - this makes it
+ *    thread-safe and easy to reason about.
+ *
+ * 2. RECORD-LIKE PATTERN: Pure data carrier with getters, equals, hashCode, toString.
+ *
+ * 3. THREAD-SAFETY: Immutable objects are inherently thread-safe.
+ *
+ * GREEKS DEFINITIONS (European options, no dividends):
+ * - DELTA: rate of change of option price with respect to the underlying price.
+ *   CALL delta = N(d1) in [0, 1]; PUT delta = N(d1) - 1 in [-1, 0].
+ * - GAMMA: rate of change of delta with respect to the underlying price.
+ *   Identical for CALL and PUT; always non-negative.
+ *
+ * Note: Gamma is mathematically identical for a call and a put with the same
+ * parameters, so a single gamma value is stored and it is associated with the
+ * option type only for context.
+ */
+public final class OptionGreeks {
+
+    // All fields are final - immutable after construction
+    private final double delta;           // Option delta (dimensionless)
+    private final double gamma;           // Option gamma (dimensionless, 1/price unit)
+    private final OptionType optionType;  // CALL or PUT
+
+    /**
+     * Private constructor - use the static factory method {@link #of}.
+     */
+    private OptionGreeks(double delta, double gamma, OptionType optionType) {
+        this.delta = delta;
+        this.gamma = gamma;
+        this.optionType = optionType;
+    }
+
+    // ==================== GETTERS ====================
+
+    /**
+     * Gets the option delta.
+     *
+     * @return delta value (CALL: between 0 and 1; PUT: between -1 and 0)
+     */
+    public double getDelta() {
+        return delta;
+    }
+
+    /**
+     * Gets the option gamma.
+     *
+     * @return gamma value (non-negative; may be {@link Double#POSITIVE_INFINITY}
+     *         in the degenerate limit as volatility or time-to-maturity tends to zero)
+     */
+    public double getGamma() {
+        return gamma;
+    }
+
+    /**
+     * Gets the option type this Greeks result was computed for.
+     *
+     * @return CALL or PUT
+     */
+    public OptionType getOptionType() {
+        return optionType;
+    }
+
+    // ==================== STATIC FACTORY METHODS ====================
+
+    /**
+     * Creates an immutable OptionGreeks instance after validating the values.
+     *
+     * @param delta option delta (must not be NaN)
+     * @param gamma option gamma (must not be NaN; must be non-negative)
+     * @param optionType CALL or PUT (must not be null)
+     * @return new immutable OptionGreeks instance
+     * @throws IllegalArgumentException if any value is invalid
+     */
+    public static OptionGreeks of(double delta, double gamma, OptionType optionType) {
+        if (Double.isNaN(delta)) {
+            throw new IllegalArgumentException("Delta must be a valid number");
+        }
+        if (Double.isNaN(gamma)) {
+            throw new IllegalArgumentException("Gamma must be a valid number");
+        }
+        if (gamma < 0.0) {
+            throw new IllegalArgumentException("Gamma must be non-negative");
+        }
+        if (optionType == null) {
+            throw new IllegalArgumentException("Option type cannot be null");
+        }
+        return new OptionGreeks(delta, gamma, optionType);
+    }
+
+    // ==================== UTILITY METHODS ====================
+
+    /**
+     * Gets a human-readable summary of the Greeks result.
+     *
+     * @return formatted string
+     */
+    public String getSummary() {
+        return String.format("Delta: %.4f | Gamma: %.6f | Type: %s", delta, gamma, optionType);
+    }
+
+    // ==================== OBJECT METHODS ====================
+
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) return true;
+        if (obj == null || getClass() != obj.getClass()) return false;
+        OptionGreeks that = (OptionGreeks) obj;
+        return Double.compare(that.delta, delta) == 0 &&
+               Double.compare(that.gamma, gamma) == 0 &&
+               optionType == that.optionType;
+    }
+
+    @Override
+    public int hashCode() {
+        int result = Double.hashCode(delta);
+        result = 31 * result + Double.hashCode(gamma);
+        result = 31 * result + optionType.hashCode();
+        return result;
+    }
+
+    @Override
+    public String toString() {
+        return "OptionGreeks{" +
+            "delta=" + String.format("%.6f", delta) +
+            ", gamma=" + String.format("%.6f", gamma) +
+            ", optionType=" + optionType +
+            '}';
+    }
+}

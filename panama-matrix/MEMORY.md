@@ -1,0 +1,1 @@
+- [Module 1: Core Pricing Engine](panama-matrix-module-1-core-pricing-engine.md) — MarketParameters and PricingConfiguration records added; scalar Monte Carlo baseline complete; 16 JUnit tests pass.
