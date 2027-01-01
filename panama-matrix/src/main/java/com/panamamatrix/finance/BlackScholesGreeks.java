@@ -6,18 +6,22 @@ import com.panamamatrix.model.OptionGreeks;
 import com.panamamatrix.exception.InvalidPricingInputException;
 
 /**
- * Closed-form Black-Scholes Greeks Calculator (Delta and Gamma).
+ * Closed-form Black-Scholes Greeks Calculator (Delta, Gamma, and Theta).
  *
  * Independent of Monte Carlo simulation - purely analytical.
  *
  * MATHEMATICAL FORMULA (European options, non-dividend paying stock):
  *
  *   d1 = [ln(S0 / K) + (r + 0.5 * σ²) * T] / (σ * √T)
+ *   d2 = d1 - σ * √T
  *
  *   CALL delta = N(d1)
  *   PUT  delta = N(d1) - 1
  *
  *   GAMMA (CALL and PUT identical) = φ(d1) / (S0 * σ * √T)
+ *
+ *   CALL theta (per year) = −S·φ(d1)·σ / (2√T) − r·K·e^(−rT)·N(d2)
+ *   PUT  theta (per year) = −S·φ(d1)·σ / (2√T) + r·K·e^(−rT)·N(−d2)
  *
  * Where:
  *   N(x)  = Standard Normal Cumulative Distribution Function (CDF)
@@ -42,13 +46,13 @@ public final class BlackScholesGreeks {
     }
 
     /**
-     * Calculates Black-Scholes Delta and Gamma for a European option.
+     * Calculates Black-Scholes Delta, Gamma, and Theta for a European option.
      *
      * @param input pricing input parameters (must already pass the
      *              {@link PricingInput.Builder} validation - positive stock
      *              price, positive strike, non-negative rate, positive
      *              volatility, positive maturity, non-null option type)
-     * @return immutable {@link OptionGreeks} containing delta and gamma
+     * @return immutable {@link OptionGreeks} containing delta, gamma, and theta
      * @throws InvalidPricingInputException if input is null, or the option type
      *                                      is null
      */
@@ -70,7 +74,7 @@ public final class BlackScholesGreeks {
 
         // Degenerate regime: option behaves like its intrinsic value (same
         // threshold as BlackScholesPricer). Delta becomes the step-function
-        // limit and gamma vanishes away from the strike.
+        // limit and gamma vanishes away from the strike. Theta is zero in this limit.
         if (sigma <= DEGENERATE_THRESHOLD || T <= DEGENERATE_THRESHOLD) {
             return degenerateGreeks(S, K, optionType);
         }
@@ -79,20 +83,36 @@ public final class BlackScholesGreeks {
         double sigmaSqrtT = sigma * sqrtT;
 
         double d1 = (Math.log(S / K) + (r + 0.5 * sigma * sigma) * T) / sigmaSqrtT;
+        double d2 = d1 - sigmaSqrtT;
 
         // Reuse the existing, well-tested cumulative normal CDF from BlackScholesPricer.
         double nd1 = BlackScholesPricer.cumulativeNormal(d1);
+        double nd2 = BlackScholesPricer.cumulativeNormal(d2);
         double pdfD1 = standardNormalPdf(d1);
 
         double delta = optionType.isCall() ? nd1 : nd1 - 1.0;
         double gamma = pdfD1 / (S * sigmaSqrtT);
 
-        return OptionGreeks.of(delta, gamma, optionType);
+        // Theta calculations (annual)
+        // CALL: −S·φ(d1)·σ/(2√T) − r·K·e^(−rT)·N(d2)
+        // PUT:  −S·φ(d1)·σ/(2√T) + r·K·e^(−rT)·N(−d2)
+        double discount = Math.exp(-r * T);
+        double firstTerm = -S * pdfD1 * sigma / (2.0 * sqrtT);
+        double theta;
+        if (optionType.isCall()) {
+            theta = firstTerm - r * K * discount * nd2;
+        } else {
+            double nMinusD2 = BlackScholesPricer.cumulativeNormal(-d2);
+            theta = firstTerm + r * K * discount * nMinusD2;
+        }
+
+        return OptionGreeks.of(delta, gamma, theta, optionType);
     }
 
     /**
      * Greeks of the intrinsic-value (degenerate) limit:
-     * delta is the step function of S around K, gamma is zero away from the kink.
+     * delta is the step function of S around K, gamma is zero away from the kink,
+     * theta is zero (intrinsic value doesn't change with time).
      */
     private static OptionGreeks degenerateGreeks(double S, double K, OptionType optionType) {
         double delta;
@@ -104,7 +124,7 @@ public final class BlackScholesGreeks {
             // Exactly at the money at the kink: symmetric limit of the step function.
             delta = optionType.isCall() ? 0.5 : -0.5;
         }
-        return OptionGreeks.of(delta, 0.0, optionType);
+        return OptionGreeks.of(delta, 0.0, 0.0, optionType);
     }
 
     /**

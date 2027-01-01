@@ -28,14 +28,16 @@ public final class OptionGreeks {
     // All fields are final - immutable after construction
     private final double delta;           // Option delta (dimensionless)
     private final double gamma;           // Option gamma (dimensionless, 1/price unit)
+    private final double theta;           // Option theta (price/year)
     private final OptionType optionType;  // CALL or PUT
 
     /**
      * Private constructor - use the static factory method {@link #of}.
      */
-    private OptionGreeks(double delta, double gamma, OptionType optionType) {
+    private OptionGreeks(double delta, double gamma, double theta, OptionType optionType) {
         this.delta = delta;
         this.gamma = gamma;
+        this.theta = theta;
         this.optionType = optionType;
     }
 
@@ -61,6 +63,16 @@ public final class OptionGreeks {
     }
 
     /**
+     * Gets the option theta (annual).
+     *
+     * @return theta value (price change per year; negative for most options,
+     *         positive for some deep ITM puts)
+     */
+    public double getTheta() {
+        return theta;
+    }
+
+    /**
      * Gets the option type this Greeks result was computed for.
      *
      * @return CALL or PUT
@@ -79,8 +91,24 @@ public final class OptionGreeks {
      * @param optionType CALL or PUT (must not be null)
      * @return new immutable OptionGreeks instance
      * @throws IllegalArgumentException if any value is invalid
+     * @deprecated Use {@link #of(double, double, double, OptionType)} with theta for full Greeks
      */
+    @Deprecated
     public static OptionGreeks of(double delta, double gamma, OptionType optionType) {
+        return of(delta, gamma, 0.0, optionType);
+    }
+
+    /**
+     * Creates an immutable OptionGreeks instance after validating the values.
+     *
+     * @param delta option delta (must not be NaN)
+     * @param gamma option gamma (must not be NaN; must be non-negative)
+     * @param theta option theta (must not be NaN; annual price decay)
+     * @param optionType CALL or PUT (must not be null)
+     * @return new immutable OptionGreeks instance
+     * @throws IllegalArgumentException if any value is invalid
+     */
+    public static OptionGreeks of(double delta, double gamma, double theta, OptionType optionType) {
         if (Double.isNaN(delta)) {
             throw new IllegalArgumentException("Delta must be a valid number");
         }
@@ -90,10 +118,13 @@ public final class OptionGreeks {
         if (gamma < 0.0) {
             throw new IllegalArgumentException("Gamma must be non-negative");
         }
+        if (Double.isNaN(theta)) {
+            throw new IllegalArgumentException("Theta must be a valid number");
+        }
         if (optionType == null) {
             throw new IllegalArgumentException("Option type cannot be null");
         }
-        return new OptionGreeks(delta, gamma, optionType);
+        return new OptionGreeks(delta, gamma, theta, optionType);
     }
 
     // ==================== UTILITY METHODS ====================
@@ -104,7 +135,7 @@ public final class OptionGreeks {
      * @return formatted string
      */
     public String getSummary() {
-        return String.format("Delta: %.4f | Gamma: %.6f | Type: %s", delta, gamma, optionType);
+        return String.format("Delta: %.4f | Gamma: %.6f | Theta: %.4f/yr | Type: %s", delta, gamma, theta, optionType);
     }
 
     // ==================== OBJECT METHODS ====================
@@ -116,6 +147,7 @@ public final class OptionGreeks {
         OptionGreeks that = (OptionGreeks) obj;
         return Double.compare(that.delta, delta) == 0 &&
                Double.compare(that.gamma, gamma) == 0 &&
+               Double.compare(that.theta, theta) == 0 &&
                optionType == that.optionType;
     }
 
@@ -123,6 +155,7 @@ public final class OptionGreeks {
     public int hashCode() {
         int result = Double.hashCode(delta);
         result = 31 * result + Double.hashCode(gamma);
+        result = 31 * result + Double.hashCode(theta);
         result = 31 * result + optionType.hashCode();
         return result;
     }
@@ -132,6 +165,7 @@ public final class OptionGreeks {
         return "OptionGreeks{" +
             "delta=" + String.format("%.6f", delta) +
             ", gamma=" + String.format("%.6f", gamma) +
+            ", theta=" + String.format("%.6f", theta) +
             ", optionType=" + optionType +
             '}';
     }
