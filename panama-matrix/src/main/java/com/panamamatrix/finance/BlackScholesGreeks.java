@@ -6,7 +6,7 @@ import com.panamamatrix.model.OptionGreeks;
 import com.panamamatrix.exception.InvalidPricingInputException;
 
 /**
- * Closed-form Black-Scholes Greeks Calculator (Delta, Gamma, and Theta).
+ * Closed-form Black-Scholes Greeks Calculator (Delta, Gamma, Theta, and Vega).
  *
  * Independent of Monte Carlo simulation - purely analytical.
  *
@@ -22,6 +22,9 @@ import com.panamamatrix.exception.InvalidPricingInputException;
  *
  *   CALL theta (per year) = −S·φ(d1)·σ / (2√T) − r·K·e^(−rT)·N(d2)
  *   PUT  theta (per year) = −S·φ(d1)·σ / (2√T) + r·K·e^(−rT)·N(−d2)
+ *
+ *   VEGA (CALL and PUT identical) = S · φ(d1) · √T / 100
+ *        (per 1 percentage point change in volatility)
  *
  * Where:
  *   N(x)  = Standard Normal Cumulative Distribution Function (CDF)
@@ -46,13 +49,13 @@ public final class BlackScholesGreeks {
     }
 
     /**
-     * Calculates Black-Scholes Delta, Gamma, and Theta for a European option.
+     * Calculates Black-Scholes Delta, Gamma, Theta, and Vega for a European option.
      *
      * @param input pricing input parameters (must already pass the
      *              {@link PricingInput.Builder} validation - positive stock
      *              price, positive strike, non-negative rate, positive
      *              volatility, positive maturity, non-null option type)
-     * @return immutable {@link OptionGreeks} containing delta, gamma, and theta
+     * @return immutable {@link OptionGreeks} containing delta, gamma, theta, and vega
      * @throws InvalidPricingInputException if input is null, or the option type
      *                                      is null
      */
@@ -106,13 +109,18 @@ public final class BlackScholesGreeks {
             theta = firstTerm + r * K * discount * nMinusD2;
         }
 
-        return OptionGreeks.of(delta, gamma, theta, optionType);
+        // Vega calculation (per 1 percentage point change in volatility)
+        // VEGA (CALL and PUT identical) = S · φ(d1) · √T / 100
+        double vega = S * pdfD1 * sqrtT / 100.0;
+
+        return OptionGreeks.of(delta, gamma, theta, vega, optionType);
     }
 
     /**
      * Greeks of the intrinsic-value (degenerate) limit:
      * delta is the step function of S around K, gamma is zero away from the kink,
-     * theta is zero (intrinsic value doesn't change with time).
+     * theta is zero (intrinsic value doesn't change with time),
+     * vega is zero (intrinsic value doesn't change with volatility).
      */
     private static OptionGreeks degenerateGreeks(double S, double K, OptionType optionType) {
         double delta;
@@ -124,7 +132,7 @@ public final class BlackScholesGreeks {
             // Exactly at the money at the kink: symmetric limit of the step function.
             delta = optionType.isCall() ? 0.5 : -0.5;
         }
-        return OptionGreeks.of(delta, 0.0, 0.0, optionType);
+        return OptionGreeks.of(delta, 0.0, 0.0, 0.0, optionType);
     }
 
     /**

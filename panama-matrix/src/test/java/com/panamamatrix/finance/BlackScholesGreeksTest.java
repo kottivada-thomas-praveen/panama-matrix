@@ -270,6 +270,132 @@ public class BlackScholesGreeksTest {
             "Theta should be zero in the σ → 0 degenerate limit");
     }
 
+    // ==================== 5B. VEGA ====================
+
+    @Test
+    void testCallVega_atTheMoney() {
+        // S=100, K=100, r=0.05, σ=0.20, T=1.0
+        // d1 = (0 + (0.05 + 0.02)*1) / 0.2 = 0.07 / 0.2 = 0.35
+        // φ(0.35) = 0.375240
+        // Vega = 100 * 0.375240 * 1 / 100 = 0.375240
+        OptionGreeks greeks = BlackScholesGreeks.calculate(callInput(100.0, 100.0, 0.05, 0.2, 1.0));
+        assertEquals(0.375240, greeks.getVega(), REFERENCE_TOL,
+            "ATM call vega should match S·φ(d1)·√T/100 ≈ 0.37524");
+        assertEquals(OptionType.CALL, greeks.getOptionType());
+    }
+
+    @Test
+    void testPutVega_atTheMoney() {
+        // Vega is identical for CALL and PUT with the same parameters
+        // S=100, K=100, r=0.05, σ=0.20, T=1.0 → Vega ≈ 0.37524
+        OptionGreeks greeks = BlackScholesGreeks.calculate(putInput(100.0, 100.0, 0.05, 0.2, 1.0));
+        assertEquals(0.375240, greeks.getVega(), REFERENCE_TOL,
+            "ATM put vega should match S·φ(d1)·√T/100 ≈ 0.37524");
+        assertEquals(OptionType.PUT, greeks.getOptionType());
+    }
+
+    @Test
+    void testVegaIdenticalForCallAndPut() {
+        // Vega depends only on d1 and scale factor, not on option type
+        double S = 95.0, K = 100.0, r = 0.03, sigma = 0.25, T = 0.5;
+        double callVega = BlackScholesGreeks.calculate(callInput(S, K, r, sigma, T)).getVega();
+        double putVega = BlackScholesGreeks.calculate(putInput(S, K, r, sigma, T)).getVega();
+        assertEquals(callVega, putVega, EPSILON,
+            "Vega must be identical for call and put with the same parameters");
+    }
+
+    @Test
+    void testCallVega_inTheMoney() {
+        // ITM CALL: S=120, K=100, r=5%, σ=20%, T=1yr
+        // d1 = (ln(1.2) + 0.07) / 0.2 = 1.2616
+        // φ(1.2616) = 0.17983
+        // Vega = 120 * 0.17983 * 1 / 100 = 0.21580
+        OptionGreeks greeks = BlackScholesGreeks.calculate(callInput(120.0, 100.0, 0.05, 0.2, 1.0));
+        assertEquals(0.21580, greeks.getVega(), REFERENCE_TOL,
+            "ITM call vega should match ≈ 0.2158");
+    }
+
+    @Test
+    void testCallVega_outOfTheMoney() {
+        // OTM CALL: S=80, K=100, r=5%, σ=20%, T=1yr
+        // d1 = (ln(0.8) + 0.07) / 0.2 = -0.7657
+        // φ(-0.7657) = 0.29553
+        // Vega = 80 * 0.29553 * 1 / 100 = 0.23642
+        OptionGreeks greeks = BlackScholesGreeks.calculate(callInput(80.0, 100.0, 0.05, 0.2, 1.0));
+        assertEquals(0.23642, greeks.getVega(), REFERENCE_TOL,
+            "OTM call vega should match ≈ 0.2364");
+    }
+
+    @Test
+    void testVega_isNonNegative() {
+        // Vega is always non-negative
+        for (double S : new double[]{50.0, 75.0, 100.0, 125.0, 150.0}) {
+            double vega = BlackScholesGreeks.calculate(callInput(S, 100.0, 0.05, 0.25, 1.0)).getVega();
+            assertTrue(vega >= 0.0, "Vega must be non-negative, got " + vega + " at S=" + S);
+        }
+    }
+
+    @Test
+    void testVega_increasesWithVolatility() {
+        // Vega is proportional to φ(d1), which changes with volatility
+        // At ATM with r > 0: vega increases with vol up to a peak near σ = √(2r) ≈ 0.316,
+        // then decreases. Let's test: low vol (0.10) < peak (0.20, 0.316) > very high vol (0.80).
+        double lowVol = BlackScholesGreeks.calculate(callInput(100.0, 100.0, 0.05, 0.10, 1.0)).getVega();
+        double medVol = BlackScholesGreeks.calculate(callInput(100.0, 100.0, 0.05, 0.20, 1.0)).getVega();
+        double highVol = BlackScholesGreeks.calculate(callInput(100.0, 100.0, 0.05, 0.80, 1.0)).getVega();
+        assertTrue(medVol > lowVol, "Vega at 20% vol should exceed vega at 10% vol (rising edge)");
+        assertTrue(medVol > highVol, "Vega at 20% vol should exceed vega at 80% vol (past peak)");
+    }
+
+    @Test
+    void testVega_increasesWithMaturity() {
+        // Vega ≈ S · φ(d1) · √T / 100. For ATM, d1 = (r + σ²/2)√T/σ changes with T,
+        // so φ(d1) also changes. The scaling is approximately √T but not exact.
+        // Test that vega increases with maturity (for ATM options).
+        double shortT = BlackScholesGreeks.calculate(callInput(100.0, 100.0, 0.05, 0.2, 0.25)).getVega();
+        double longT = BlackScholesGreeks.calculate(callInput(100.0, 100.0, 0.05, 0.2, 4.0)).getVega();
+        // Vega should be larger for longer maturity
+        assertTrue(longT > shortT, "Vega should increase with maturity");
+        // The ratio is approximately √(4/0.25) = 4, but d1 changes slightly
+        // Allow reasonable tolerance
+        double ratio = longT / shortT;
+        assertTrue(ratio > 2.5 && ratio < 4.5, "Vega ratio should be roughly √T scaling, got " + ratio);
+    }
+
+    @Test
+    void testVega_finiteDifferenceCheck() {
+        // Vega = ∂Price/∂σ: verify by central finite difference of the BS price.
+        // We compute per 1% vol change, so numerical vega = (price(σ+h) - price(σ-h)) / (2h) / 100
+        double S = 100.0, K = 105.0, r = 0.04, sigma = 0.3, T = 0.75;
+        double h = 0.0001;  // Small vol step
+
+        double priceUp = BlackScholesPricer.calculatePrice(callInput(S, K, r, sigma + h, T));
+        double priceDown = BlackScholesPricer.calculatePrice(callInput(S, K, r, sigma - h, T));
+        double numericalVega = (priceUp - priceDown) / (2.0 * h) / 100.0;
+
+        double analyticalVega = BlackScholesGreeks.calculate(callInput(S, K, r, sigma, T)).getVega();
+        assertEquals(numericalVega, analyticalVega, NUMERICAL_TOL,
+            "Analytical vega should equal the numerical price volatility derivative (per 1%)");
+    }
+
+    @Test
+    void testVegaNearZeroMaturity_isZero() {
+        // In degenerate limit (T ≤ DEGENERATE_THRESHOLD), vega should be 0
+        double T = 1e-12;  // ≤ DEGENERATE_THRESHOLD
+        OptionGreeks greeks = BlackScholesGreeks.calculate(callInput(100.0, 90.0, 0.05, 0.2, T));
+        assertEquals(0.0, greeks.getVega(), 1e-4,
+            "Vega should be zero in the T → 0 degenerate limit");
+    }
+
+    @Test
+    void testVegaWithZeroVolatility_isZero() {
+        // In degenerate limit (σ ≤ DEGENERATE_THRESHOLD), vega should be 0
+        double sigma = 1e-12;  // ≤ DEGENERATE_THRESHOLD
+        OptionGreeks greeks = BlackScholesGreeks.calculate(callInput(100.0, 100.0, 0.05, sigma, 1.0));
+        assertEquals(0.0, greeks.getVega(), 1e-4,
+            "Vega should be zero in the σ → 0 degenerate limit");
+    }
+
     // ==================== 6. INVALID INPUTS ====================
 
     @Test
@@ -468,21 +594,32 @@ public class BlackScholesGreeksTest {
         // Result object exposes only getters; verify summary/toString are well-formed
         assertNotNull(greeks.getSummary());
         assertTrue(greeks.getSummary().contains("Delta:"));
+        assertTrue(greeks.getSummary().contains("Gamma:"));
+        assertTrue(greeks.getSummary().contains("Theta:"));
+        assertTrue(greeks.getSummary().contains("Vega:"));
         assertTrue(greeks.toString().contains("optionType=CALL"));
+        assertTrue(greeks.toString().contains("vega="));
         // Sanity: values are finite
         assertTrue(Double.isFinite(greeks.getDelta()));
         assertTrue(Double.isFinite(greeks.getGamma()));
+        assertTrue(Double.isFinite(greeks.getVega()));
     }
 
     @Test
     void testOptionGreeks_factoryRejectsInvalidValues() {
-        assertThrows(IllegalArgumentException.class, () -> OptionGreeks.of(Double.NaN, 0.1, OptionType.CALL),
+        assertThrows(IllegalArgumentException.class, () -> OptionGreeks.of(Double.NaN, 0.1, 0.0, 0.1, OptionType.CALL),
             "NaN delta must be rejected");
-        assertThrows(IllegalArgumentException.class, () -> OptionGreeks.of(0.5, Double.NaN, OptionType.CALL),
+        assertThrows(IllegalArgumentException.class, () -> OptionGreeks.of(0.5, Double.NaN, 0.0, 0.1, OptionType.CALL),
             "NaN gamma must be rejected");
-        assertThrows(IllegalArgumentException.class, () -> OptionGreeks.of(0.5, -0.1, OptionType.CALL),
+        assertThrows(IllegalArgumentException.class, () -> OptionGreeks.of(0.5, -0.1, 0.0, 0.1, OptionType.CALL),
             "Negative gamma must be rejected");
-        assertThrows(IllegalArgumentException.class, () -> OptionGreeks.of(0.5, 0.1, null),
+        assertThrows(IllegalArgumentException.class, () -> OptionGreeks.of(0.5, 0.1, Double.NaN, 0.1, OptionType.CALL),
+            "NaN theta must be rejected");
+        assertThrows(IllegalArgumentException.class, () -> OptionGreeks.of(0.5, 0.1, 0.0, Double.NaN, OptionType.CALL),
+            "NaN vega must be rejected");
+        assertThrows(IllegalArgumentException.class, () -> OptionGreeks.of(0.5, 0.1, 0.0, -0.1, OptionType.CALL),
+            "Negative vega must be rejected");
+        assertThrows(IllegalArgumentException.class, () -> OptionGreeks.of(0.5, 0.1, 0.0, 0.1, null),
             "Null option type must be rejected");
     }
 }
